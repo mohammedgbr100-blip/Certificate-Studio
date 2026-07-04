@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التحقق من الشهادة — الجامعة العراقية / كلية الهندسة</title>
+<!--
+  صفحة التحقق الرسمية — Certificate Studio
+  Al-Iraqia University / College of Engineering
+  Design & Programming: ENG Mohammed Sattar
+
+  كيف تعمل: بيانات الشهادة موقّعة رقمياً (ECDSA P-256) داخل رابط الـ QR نفسه.
+  هذه الصفحة تحمل المفتاح العام فقط، وتتحقق من التوقيع داخل متصفح الزائر —
+  بلا خادم، بلا قاعدة بيانات. أي تغيير بحرف واحد في البيانات يُسقط التوقيع.
+-->
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#0C2D50; --blue:#1D5C99; --gold:#B08A3E; --ok:#1e7d46; --bad:#b3372f; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, #0a2340 0%, #0C2D50 45%, #123a6e 100%);
+    font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', 'Segoe UI', Tahoma, sans-serif;
+    padding: 24px 14px;
+  }
+  .card {
+    width: 100%; max-width: 560px; background: #fff; border-radius: 18px; overflow: hidden;
+    box-shadow: 0 30px 70px -30px rgba(0,0,0,.55);
+  }
+  .head {
+    background: linear-gradient(135deg, var(--ink), #123a6e); color: #fff;
+    padding: 22px 24px 18px; text-align: center;
+  }
+  .head .uni { font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+  .head .col { font-size: 12.5px; opacity: .85; margin-top: 3px; }
+  .head .en { font-size: 10.5px; opacity: .6; margin-top: 6px; letter-spacing: 1.5px; text-transform: uppercase; direction: ltr; }
+  .status { text-align: center; padding: 26px 24px 10px; }
+  .badge {
+    width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 14px;
+    display: flex; align-items: center; justify-content: center; font-size: 42px; color: #fff;
+  }
+  .ok .badge { background: radial-gradient(circle at 35% 30%, #2ea15f, var(--ok)); box-shadow: 0 10px 26px -10px rgba(30,125,70,.6); }
+  .bad .badge { background: radial-gradient(circle at 35% 30%, #d05048, var(--bad)); box-shadow: 0 10px 26px -10px rgba(179,55,47,.6); }
+  .wait .badge { background: radial-gradient(circle at 35% 30%, #7d8da0, #5b6b7e); }
+  .status h1 { font-size: 20px; margin: 0 0 4px; color: var(--ink); }
+  .status p { font-size: 13px; color: #66717e; margin: 0; line-height: 1.8; }
+  .ok .status h1 { color: var(--ok); }
+  .bad .status h1 { color: var(--bad); }
+  .details { padding: 16px 26px 8px; }
+  .row { display: flex; justify-content: space-between; gap: 14px; padding: 10px 2px; border-bottom: 1px dashed #e5e9ee; }
+  .row:last-child { border-bottom: none; }
+  .row .k { font-size: 12px; color: #8a94a0; font-weight: 600; white-space: nowrap; }
+  .row .v { font-size: 13.5px; color: var(--ink); font-weight: 600; text-align: left; direction: ltr; }
+  .row .v.big { font-size: 15px; color: var(--blue); }
+  .sec {
+    margin: 14px 26px 0; background: #f4f8f4; border: 1px solid #dceadf; border-radius: 10px;
+    padding: 10px 14px; font-size: 11.5px; color: #3f6e51; line-height: 1.9;
+  }
+  .bad-sec { background: #fdf1f0; border-color: #f2d9d7; color: #8c4740; }
+  .foot { text-align: center; padding: 18px 20px 20px; }
+  .foot .note { font-size: 10.5px; color: #9aa4af; line-height: 1.8; }
+  .foot .sig { margin-top: 8px; font-size: 9.5px; letter-spacing: 1.5px; text-transform: uppercase; color: #b7bfc8; direction: ltr; }
+  .foot .sig b { color: #8a94a0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card wait" id="card">
+  <div class="head">
+    <div class="uni">الجامعة العراقية — AL-IRAQIA UNIVERSITY</div>
+    <div class="col">كلية الهندسة — College of Engineering</div>
+    <div class="en">Certificate Verification Service</div>
+  </div>
+
+  <div class="status" id="status">
+    <div class="badge">⋯</div>
+    <h1>جارٍ التحقق…</h1>
+    <p>يتم فحص التوقيع الرقمي للشهادة</p>
+  </div>
+
+  <div class="details hidden" id="details">
+    <div class="row"><span class="k">اسم الطالب · Name</span><span class="v big" id="v_name"></span></div>
+    <div class="row"><span class="k">رقم الشهادة · Certificate No.</span><span class="v" id="v_certno"></span></div>
+    <div class="row"><span class="k">رقم الإشارة · Ref. No.</span><span class="v" id="v_refno"></span></div>
+    <div class="row"><span class="k">الدورة · Course</span><span class="v" id="v_course"></span></div>
+    <div class="row"><span class="k">المدة · Period</span><span class="v" id="v_period"></span></div>
+    <div class="row"><span class="k">التقدير · Grade</span><span class="v" id="v_grade"></span></div>
+  </div>
+
+  <div class="sec hidden" id="okmsg">
+    🔐 هذه البيانات موقّعة رقمياً بمفتاح كلية الهندسة (ECDSA P-256) وتم التحقق من صحة التوقيع في متصفحك.
+    أي تعديل على البيانات — ولو بحرف واحد — كان سيُفشل هذا التحقق.
+  </div>
+  <div class="sec bad-sec hidden" id="badmsg" ></div>
+
+  <div class="foot">
+    <div class="note">للاستفسار يُرجى مراجعة قسم هندسة الشبكات والأمن السيبراني — كلية الهندسة / الجامعة العراقية</div>
+    <div class="sig">Programming &amp; Design · <b>ENG Mohammed Sattar</b></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* المفتاح العام للكلية — يُزرع تلقائياً عند التصدير من تطبيق Certificate Studio */
+var PUBLIC_KEY_JWK = {"crv":"P-256","ext":true,"key_ops":["verify"],"kty":"EC","x":"70ktPKA-P0ZXlhBhZ6MrHC6NQ7xyvCJsUR9YyxaMzD0","y":"qxrbXTaVWEF2fmDAQSVBh8CI-4CVYlTL4CjBUJ1X37Q"};
+
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  var bin = atob(s), u8 = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+
+function setStatus(cls, icon, title, sub) {
+  var card = document.getElementById('card');
+  card.classList.remove('wait', 'ok', 'bad');
+  card.classList.add(cls);
+  document.getElementById('status').innerHTML =
+    '<div class="badge">' + icon + '</div><h1>' + title + '</h1><p>' + sub + '</p>';
+}
+
+function fail(reason) {
+  setStatus('bad', '✕', 'تعذر التحقق من الشهادة', 'Certificate could NOT be verified');
+  var b = document.getElementById('badmsg');
+  b.classList.remove('hidden');
+  b.textContent = reason;
+}
+
+async function verify() {
+  try {
+    var hash = location.hash.replace(/^#/, '');
+    if (!hash || hash.indexOf('.') < 0) {
+      return fail('هذه الصفحة تُفتح عبر مسح رمز الـ QR المطبوع على الشهادة. لم يتم العثور على بيانات شهادة في الرابط.');
+    }
+    var parts = hash.split('.');
+    var payloadBytes = b64urlToBytes(parts[0]);
+    var sigBytes = b64urlToBytes(parts[1]);
+    var payload = new TextDecoder().decode(payloadBytes);
+
+    var key = await crypto.subtle.importKey(
+      'jwk', PUBLIC_KEY_JWK, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
+    );
+    var valid = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, key, sigBytes, payloadBytes
+    );
+
+    var f = payload.split('|'); // [ver, certNo, refNo, name, course, start, end, grade]
+    if (!valid || f[0] !== '1' || f.length < 8) {
+      return fail('التوقيع الرقمي غير صحيح — البيانات لا تطابق توقيع كلية الهندسة. قد تكون الشهادة معدّلة أو مزوّرة.');
+    }
+
+    document.getElementById('v_certno').textContent = f[1];
+    document.getElementById('v_refno').textContent = f[2] || '—';
+    document.getElementById('v_name').textContent = f[3];
+    document.getElementById('v_course').textContent = f[4];
+    document.getElementById('v_period').textContent = f[5] + ' — ' + f[6];
+    document.getElementById('v_grade').textContent = f[7];
+    document.getElementById('details').classList.remove('hidden');
+    document.getElementById('okmsg').classList.remove('hidden');
+    setStatus('ok', '✓', 'شهادة صحيحة وموثّقة', 'Certificate verified successfully');
+  } catch (e) {
+    fail('حدث خطأ أثناء فك بيانات الشهادة: ' + (e.message || e));
+  }
+}
+
+if (typeof PUBLIC_KEY_JWK === 'string') {
+  fail('هذه نسخة قالب — صدّر الصفحة من تطبيق Certificate Studio ليُزرع المفتاح العام تلقائياً.');
+} else if (!(window.crypto && crypto.subtle)) {
+  fail('متصفحك لا يدعم التحقق الرقمي (WebCrypto). جرّب متصفحاً أحدث.');
+} else {
+  verify();
+}
+window.addEventListener('hashchange', function () { location.reload(); });
+</script>
+</body>
+</html>
